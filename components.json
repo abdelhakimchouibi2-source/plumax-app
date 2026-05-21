@@ -1,0 +1,402 @@
+import { useState, useMemo } from 'react';
+import {
+  Calculator,
+  TrendingUp,
+  TrendingDown,
+  Percent,
+  Calendar,
+  AlertCircle,
+  CheckCircle,
+  Info,
+} from 'lucide-react';
+import { useData } from '../context/DataContext';
+import { format, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+  LineChart,
+  Line,
+} from 'recharts';
+
+export default function TVACalculator() {
+  const { invoices, stats } = useData();
+  const [selectedPeriod, setSelectedPeriod] = useState<'month' | 'quarter' | 'year'>('month');
+  const [manualCalculation, setManualCalculation] = useState({
+    tvaCollectee: '',
+    tvaDeductible: '',
+  });
+
+  const formatCurrency = (value: number) => {
+    return new Intl.NumberFormat('fr-MA', {
+      style: 'currency',
+      currency: 'MAD',
+      minimumFractionDigits: 2,
+    }).format(value);
+  };
+
+  const monthlyTVAData = useMemo(() => {
+    const last12Months = eachMonthOfInterval({
+      start: subMonths(new Date(), 11),
+      end: new Date(),
+    });
+
+    return last12Months.map(month => {
+      const monthStart = startOfMonth(month);
+      const monthEnd = endOfMonth(month);
+
+      const monthInvoices = invoices.filter(inv => {
+        const invDate = new Date(inv.date);
+        return invDate >= monthStart && invDate <= monthEnd;
+      });
+
+      const salesInvoices = monthInvoices.filter(inv => inv.type === 'sales');
+      const purchaseInvoices = monthInvoices.filter(inv => inv.type === 'purchase');
+
+      const tvaCollectee = salesInvoices.reduce((sum, inv) => sum + inv.totalTVA, 0);
+      const tvaDeductible = purchaseInvoices.reduce((sum, inv) => sum + inv.totalTVA, 0);
+
+      return {
+        name: format(month, 'MMM yyyy', { locale: fr }),
+        month: format(month, 'MMM', { locale: fr }),
+        tvaCollectee,
+        tvaDeductible,
+        tvaAPayer: Math.max(0, tvaCollectee - tvaDeductible),
+        creditTVA: Math.max(0, tvaDeductible - tvaCollectee),
+      };
+    });
+  }, [invoices]);
+
+  const tvaByRate = useMemo(() => {
+    const rateMap = new Map<number, { collectee: number; deductible: number }>();
+
+    invoices.forEach(inv => {
+      inv.items.forEach(item => {
+        const current = rateMap.get(item.tvaRate) || { collectee: 0, deductible: 0 };
+        const itemTVA = (item.unitPriceHT * item.quantity) * (item.tvaRate / 100);
+        if (inv.type === 'sales') {
+          current.collectee += itemTVA;
+        } else {
+          current.deductible += itemTVA;
+        }
+        rateMap.set(item.tvaRate, current);
+      });
+    });
+
+    return Array.from(rateMap.entries())
+      .map(([rate, values]) => ({
+        rate: `${rate}%`,
+        collectee: values.collectee,
+        deductible: values.deductible,
+        net: values.collectee - values.deductible,
+      }))
+      .sort((a, b) => parseInt(b.rate) - parseInt(a.rate));
+  }, [invoices]);
+
+  const manualTVAAPayer = () => {
+    const collectee = parseFloat(manualCalculation.tvaCollectee) || 0;
+    const deductible = parseFloat(manualCalculation.tvaDeductible) || 0;
+    return collectee - deductible;
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold text-white">Calculateur TVA Maroc</h1>
+        <p className="text-slate-400">TVA à payer = TVA collectée - TVA déductible</p>
+      </div>
+
+      {/* TVA Info Card */}
+      <div className="bg-gradient-to-r from-orange-500/10 to-red-500/10 rounded-2xl border border-orange-500/30 p-6">
+        <div className="flex items-start gap-4">
+          <div className="p-3 bg-orange-500/20 rounded-xl">
+            <Info className="w-6 h-6 text-orange-400" />
+          </div>
+          <div>
+            <h3 className="font-semibold text-white mb-2">Taux de TVA au Maroc</h3>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+              <div className="text-center p-3 bg-slate-800/50 rounded-xl">
+                <p className="text-2xl font-bold text-orange-400">20%</p>
+                <p className="text-xs text-slate-400">Taux normal</p>
+              </div>
+              <div className="text-center p-3 bg-slate-800/50 rounded-xl">
+                <p className="text-2xl font-bold text-cyan-400">14%</p>
+                <p className="text-xs text-slate-400">Intermédiaire</p>
+              </div>
+              <div className="text-center p-3 bg-slate-800/50 rounded-xl">
+                <p className="text-2xl font-bold text-emerald-400">10%</p>
+                <p className="text-xs text-slate-400">Réduit</p>
+              </div>
+              <div className="text-center p-3 bg-slate-800/50 rounded-xl">
+                <p className="text-2xl font-bold text-purple-400">7%</p>
+                <p className="text-xs text-slate-400">Super réduit</p>
+              </div>
+              <div className="text-center p-3 bg-slate-800/50 rounded-xl">
+                <p className="text-2xl font-bold text-slate-400">0%</p>
+                <p className="text-xs text-slate-400">Exonéré</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* TVA Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-gradient-to-br from-emerald-500/10 to-green-500/10 rounded-2xl border border-emerald-500/30 p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-white">TVA Collectée</h3>
+            <TrendingUp className="w-6 h-6 text-emerald-400" />
+          </div>
+          <p className="text-3xl font-bold text-emerald-400">{formatCurrency(stats.tvaCollectee)}</p>
+          <p className="mt-2 text-sm text-slate-400">Sur ventes (factures émises)</p>
+        </div>
+
+        <div className="bg-gradient-to-br from-cyan-500/10 to-blue-500/10 rounded-2xl border border-cyan-500/30 p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-white">TVA Déductible</h3>
+            <TrendingDown className="w-6 h-6 text-cyan-400" />
+          </div>
+          <p className="text-3xl font-bold text-cyan-400">{formatCurrency(stats.tvaDeductible)}</p>
+          <p className="mt-2 text-sm text-slate-400">Sur achats (factures reçues)</p>
+        </div>
+
+        <div className={`rounded-2xl border p-6 ${
+          stats.tvaAPayer >= 0
+            ? 'bg-gradient-to-br from-orange-500/10 to-red-500/10 border-orange-500/30'
+            : 'bg-gradient-to-br from-purple-500/10 to-pink-500/10 border-purple-500/30'
+        }`}>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-white">
+              {stats.tvaAPayer >= 0 ? 'TVA à Payer' : 'Crédit TVA'}
+            </h3>
+            <Calculator className={`w-6 h-6 ${stats.tvaAPayer >= 0 ? 'text-orange-400' : 'text-purple-400'}`} />
+          </div>
+          <p className={`text-3xl font-bold ${stats.tvaAPayer >= 0 ? 'text-orange-400' : 'text-purple-400'}`}>
+            {formatCurrency(Math.abs(stats.tvaAPayer))}
+          </p>
+          <p className="mt-2 text-sm text-slate-400">
+            {stats.tvaAPayer >= 0 ? 'À verser au Trésor' : 'Reportable sur période suivante'}
+          </p>
+        </div>
+      </div>
+
+      {/* Manual Calculator */}
+      <div className="bg-gradient-to-br from-slate-800/50 to-slate-900/50 rounded-2xl border border-slate-700/50 p-6">
+        <h3 className="text-lg font-semibold text-white mb-6 flex items-center gap-2">
+          <Calculator className="w-5 h-5 text-orange-400" />
+          Calculateur manuel
+        </h3>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">
+              TVA Collectée (MAD)
+            </label>
+            <input
+              type="number"
+              value={manualCalculation.tvaCollectee}
+              onChange={(e) => setManualCalculation(prev => ({ ...prev, tvaCollectee: e.target.value }))}
+              placeholder="0.00"
+              className="w-full px-4 py-3 bg-slate-800/50 border border-emerald-500/30 rounded-xl text-white text-lg focus:outline-none focus:border-emerald-500/50"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">
+              TVA Déductible (MAD)
+            </label>
+            <input
+              type="number"
+              value={manualCalculation.tvaDeductible}
+              onChange={(e) => setManualCalculation(prev => ({ ...prev, tvaDeductible: e.target.value }))}
+              placeholder="0.00"
+              className="w-full px-4 py-3 bg-slate-800/50 border border-cyan-500/30 rounded-xl text-white text-lg focus:outline-none focus:border-cyan-500/50"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">
+              Résultat
+            </label>
+            <div className={`px-4 py-3 rounded-xl text-lg font-bold flex items-center justify-between ${
+              manualTVAAPayer() >= 0
+                ? 'bg-orange-500/20 border border-orange-500/30 text-orange-400'
+                : 'bg-purple-500/20 border border-purple-500/30 text-purple-400'
+            }`}>
+              <span>{manualTVAAPayer() >= 0 ? 'TVA à payer' : 'Crédit TVA'}</span>
+              <span>{formatCurrency(Math.abs(manualTVAAPayer()))}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 p-4 bg-slate-800/30 rounded-xl">
+          <p className="text-sm text-slate-400 flex items-center gap-2">
+            <Info className="w-4 h-4" />
+            Formule: <span className="text-white font-mono">TVA à payer = TVA collectée - TVA déductible</span>
+          </p>
+        </div>
+      </div>
+
+      {/* Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Monthly TVA Chart */}
+        <div className="bg-gradient-to-br from-slate-800/50 to-slate-900/50 rounded-2xl border border-slate-700/50 p-6">
+          <h3 className="text-lg font-semibold text-white mb-6">Évolution TVA mensuelle</h3>
+          <div className="h-[300px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={monthlyTVAData.slice(-6)}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
+                <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={(v) => `${v / 1000}k`} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#1e293b',
+                    border: '1px solid #475569',
+                    borderRadius: '12px',
+                  }}
+                  formatter={(value: number) => [formatCurrency(value), '']}
+                />
+                <Legend />
+                <Bar dataKey="tvaCollectee" name="TVA Collectée" fill="#10b981" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="tvaDeductible" name="TVA Déductible" fill="#06b6d4" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* TVA to Pay Trend */}
+        <div className="bg-gradient-to-br from-slate-800/50 to-slate-900/50 rounded-2xl border border-slate-700/50 p-6">
+          <h3 className="text-lg font-semibold text-white mb-6">TVA à payer (tendance)</h3>
+          <div className="h-[300px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={monthlyTVAData.slice(-6)}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
+                <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={(v) => `${v / 1000}k`} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#1e293b',
+                    border: '1px solid #475569',
+                    borderRadius: '12px',
+                  }}
+                  formatter={(value: number) => [formatCurrency(value), '']}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="tvaAPayer"
+                  name="TVA à payer"
+                  stroke="#f97316"
+                  strokeWidth={3}
+                  dot={{ fill: '#f97316', strokeWidth: 2 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* TVA by Rate */}
+      <div className="bg-gradient-to-br from-slate-800/50 to-slate-900/50 rounded-2xl border border-slate-700/50 p-6">
+        <h3 className="text-lg font-semibold text-white mb-6">Répartition par taux de TVA</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-700/50">
+                <th className="px-4 py-3 text-left text-sm font-semibold text-slate-400">Taux</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-400">TVA Collectée</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-400">TVA Déductible</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-400">Solde</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tvaByRate.map((row) => (
+                <tr key={row.rate} className="border-b border-slate-700/30 hover:bg-slate-800/30">
+                  <td className="px-4 py-4">
+                    <span className="inline-flex items-center gap-2 px-3 py-1 bg-orange-500/20 text-orange-400 rounded-lg font-semibold">
+                      <Percent className="w-4 h-4" />
+                      {row.rate}
+                    </span>
+                  </td>
+                  <td className="px-4 py-4 text-right font-medium text-emerald-400">
+                    {formatCurrency(row.collectee)}
+                  </td>
+                  <td className="px-4 py-4 text-right font-medium text-cyan-400">
+                    {formatCurrency(row.deductible)}
+                  </td>
+                  <td className={`px-4 py-4 text-right font-bold ${row.net >= 0 ? 'text-orange-400' : 'text-purple-400'}`}>
+                    {formatCurrency(row.net)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="bg-slate-800/30">
+                <td className="px-4 py-4 font-bold text-white">TOTAL</td>
+                <td className="px-4 py-4 text-right font-bold text-emerald-400">
+                  {formatCurrency(tvaByRate.reduce((sum, r) => sum + r.collectee, 0))}
+                </td>
+                <td className="px-4 py-4 text-right font-bold text-cyan-400">
+                  {formatCurrency(tvaByRate.reduce((sum, r) => sum + r.deductible, 0))}
+                </td>
+                <td className="px-4 py-4 text-right font-bold text-orange-400">
+                  {formatCurrency(tvaByRate.reduce((sum, r) => sum + r.net, 0))}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      {/* Monthly Detail Table */}
+      <div className="bg-gradient-to-br from-slate-800/50 to-slate-900/50 rounded-2xl border border-slate-700/50 p-6">
+        <h3 className="text-lg font-semibold text-white mb-6 flex items-center gap-2">
+          <Calendar className="w-5 h-5 text-orange-400" />
+          Détail mensuel
+        </h3>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-700/50">
+                <th className="px-4 py-3 text-left text-sm font-semibold text-slate-400">Période</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-400">TVA Collectée</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-400">TVA Déductible</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-400">TVA à payer</th>
+                <th className="px-4 py-3 text-right text-sm font-semibold text-slate-400">Crédit TVA</th>
+              </tr>
+            </thead>
+            <tbody>
+              {monthlyTVAData.slice(-6).reverse().map((row) => (
+                <tr key={row.name} className="border-b border-slate-700/30 hover:bg-slate-800/30">
+                  <td className="px-4 py-4 font-medium text-white">{row.name}</td>
+                  <td className="px-4 py-4 text-right text-emerald-400">{formatCurrency(row.tvaCollectee)}</td>
+                  <td className="px-4 py-4 text-right text-cyan-400">{formatCurrency(row.tvaDeductible)}</td>
+                  <td className="px-4 py-4 text-right">
+                    {row.tvaAPayer > 0 ? (
+                      <span className="text-orange-400 font-semibold">{formatCurrency(row.tvaAPayer)}</span>
+                    ) : (
+                      <span className="text-slate-500">-</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-4 text-right">
+                    {row.creditTVA > 0 ? (
+                      <span className="text-purple-400 font-semibold">{formatCurrency(row.creditTVA)}</span>
+                    ) : (
+                      <span className="text-slate-500">-</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

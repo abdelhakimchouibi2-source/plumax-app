@@ -1,0 +1,167 @@
+import { useState } from 'react';
+import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  FileText,
+  ShoppingCart,
+  Users,
+  Truck,
+  Calculator,
+  BarChart3,
+  Bot,
+  Settings,
+  Menu,
+  X,
+  ChevronRight,
+  Zap,
+  LogOut,
+  ClipboardList,
+  Package,
+} from 'lucide-react';
+
+interface LayoutProps {
+  onLogout?: () => void;
+}
+
+const navigation = [
+  { name: 'Tableau de bord', href: '/', icon: LayoutDashboard },
+  { name: 'Factures de vente', href: '/sales-invoices', icon: FileText },
+  { name: 'Devis', href: '/devis', icon: ClipboardList },
+  { name: 'Bon de Livraison', href: '/bon-livraison', icon: Package },
+  { name: 'Factures d\'achat', href: '/purchase-invoices', icon: ShoppingCart },
+  { name: 'Clients', href: '/clients', icon: Users },
+  { name: 'Fournisseurs', href: '/suppliers', icon: Truck },
+  { name: 'Calculateur TVA', href: '/tva-calculator', icon: Calculator },
+  { name: 'Rapports', href: '/reports', icon: BarChart3 },
+  { name: 'Assistant IA', href: '/ai-assistant', icon: Bot },
+  { name: 'Paramètres', href: '/settings', icon: Settings },
+];
+
+export default function Layout({ onLogout }: LayoutProps) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+
+  const getCurrentPageTitle = () => {
+    const currentNav = navigation.find(nav => nav.href === location.pathname);
+    return currentNav?.name || 'PLUMAX ENERGIE';
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+      {/* Mobile sidebar backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-72 transform bg-gradient-to-b from-slate-900 to-slate-950 border-r border-orange-500/20 transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        {/* Logo */}
+        <div className="flex h-20 items-center justify-between px-6 border-b border-orange-500/20">
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.png"
+              alt="PLUMAX ENERGIE"
+              className="h-14 w-auto object-contain"
+            />
+          </div>
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden p-2 rounded-lg hover:bg-slate-800 text-slate-400"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Navigation */}
+        <nav className="mt-6 px-3 space-y-1">
+          {navigation.map((item) => {
+            const isActive = location.pathname === item.href;
+            return (
+              <NavLink
+                key={item.name}
+                to={item.href}
+                onClick={() => setSidebarOpen(false)}
+                className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
+                  isActive
+                    ? 'bg-gradient-to-r from-orange-500/20 to-red-500/10 text-orange-400 border border-orange-500/30'
+                    : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+                }`}
+              >
+                <item.icon className={`w-5 h-5 ${isActive ? 'text-orange-400' : 'text-slate-500 group-hover:text-orange-400'}`} />
+                <span className="font-medium">{item.name}</span>
+                {isActive && <ChevronRight className="w-4 h-4 ml-auto text-orange-400" />}
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        {/* Bottom section */}
+        <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-orange-500/20 space-y-3">
+          <div className="bg-gradient-to-r from-orange-500/10 to-cyan-500/10 rounded-xl p-4 border border-orange-500/20">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-gradient-to-br from-orange-500 to-cyan-500 rounded-lg flex items-center justify-center">
+                <Zap className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-white">TVA Dashboard</p>
+                <p className="text-xs text-slate-400">Facturation Maroc</p>
+              </div>
+            </div>
+          </div>
+
+          {onLogout && (
+            <button
+              onClick={onLogout}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-400 hover:bg-red-500/10 hover:text-red-400 border border-transparent hover:border-red-500/30 transition-all duration-200"
+            >
+              <LogOut className="w-5 h-5" />
+              <span className="font-medium">Déconnexion</span>
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {/* Main content */}
+      <div className="lg:pl-72">
+        {/* Top header */}
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-slate-700/50 bg-slate-900/80 backdrop-blur-xl px-4 sm:px-6 lg:px-8">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="lg:hidden p-2 rounded-lg hover:bg-slate-800 text-slate-400"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+
+          <div className="flex-1">
+            <h2 className="text-lg font-semibold text-white">{getCurrentPageTitle()}</h2>
+            <p className="text-sm text-slate-400">PLUMAX ENERGIE - TVA & Facturation Dashboard</p>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-slate-800/50 rounded-xl border border-slate-700/50">
+              <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+              <span className="text-sm text-slate-300">Système actif</span>
+            </div>
+            <img
+              src="/logo.png"
+              alt="PLUMAX ENERGIE"
+              className="h-10 w-auto object-contain"
+            />
+          </div>
+        </header>
+
+        {/* Page content */}
+        <main className="p-4 sm:p-6 lg:p-8">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}

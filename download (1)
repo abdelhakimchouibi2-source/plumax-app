@@ -1,0 +1,397 @@
+import { useState } from 'react';
+import {
+  Plus,
+  Search,
+  Edit2,
+  Trash2,
+  Truck,
+  Building2,
+  Phone,
+  Mail,
+  MapPin,
+  X,
+  Landmark,
+} from 'lucide-react';
+import { useData } from '../context/DataContext';
+import { Supplier } from '../types';
+import toast from 'react-hot-toast';
+
+export default function Suppliers() {
+  const { suppliers, invoices, addSupplier, updateSupplier, deleteSupplier } = useData();
+  const [searchTerm, setSearchTerm] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+
+  const filteredSuppliers = suppliers.filter(supplier =>
+    supplier.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    supplier.city.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    supplier.ice.includes(searchTerm)
+  );
+
+  const getSupplierStats = (supplierId: string) => {
+    const supplierInvoices = invoices.filter(inv => inv.supplierId === supplierId && inv.type === 'purchase');
+    const totalExpenses = supplierInvoices.reduce((sum, inv) => sum + inv.totalTTC, 0);
+    const totalTVA = supplierInvoices.reduce((sum, inv) => sum + inv.totalTVA, 0);
+    return { invoiceCount: supplierInvoices.length, totalExpenses, totalTVA };
+  };
+
+  const formatCurrency = (value: number) => {
+    return new Intl.NumberFormat('fr-MA', {
+      style: 'currency',
+      currency: 'MAD',
+      minimumFractionDigits: 0,
+    }).format(value);
+  };
+
+  const handleDelete = (id: string) => {
+    const hasInvoices = invoices.some(inv => inv.supplierId === id);
+    if (hasInvoices) {
+      toast.error('Impossible de supprimer ce fournisseur car il a des factures associées');
+      return;
+    }
+    if (confirm('Êtes-vous sûr de vouloir supprimer ce fournisseur?')) {
+      deleteSupplier(id);
+      toast.success('Fournisseur supprimé');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Fournisseurs</h1>
+          <p className="text-slate-400">Gérez vos fournisseurs</p>
+        </div>
+        <button
+          onClick={() => {
+            setEditingSupplier(null);
+            setShowModal(true);
+          }}
+          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-xl hover:opacity-90 transition-opacity"
+        >
+          <Plus className="w-5 h-5" />
+          Nouveau fournisseur
+        </button>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-cyan-500/10 rounded-xl border border-cyan-500/30 p-4">
+          <p className="text-sm text-slate-400">Total fournisseurs</p>
+          <p className="text-2xl font-bold text-cyan-400">{suppliers.length}</p>
+        </div>
+        <div className="bg-red-500/10 rounded-xl border border-red-500/30 p-4">
+          <p className="text-sm text-slate-400">Total dépenses</p>
+          <p className="text-xl font-bold text-red-400">
+            {formatCurrency(suppliers.reduce((sum, s) => sum + getSupplierStats(s.id).totalExpenses, 0))}
+          </p>
+        </div>
+        <div className="bg-emerald-500/10 rounded-xl border border-emerald-500/30 p-4">
+          <p className="text-sm text-slate-400">TVA déductible</p>
+          <p className="text-xl font-bold text-emerald-400">
+            {formatCurrency(suppliers.reduce((sum, s) => sum + getSupplierStats(s.id).totalTVA, 0))}
+          </p>
+        </div>
+        <div className="bg-purple-500/10 rounded-xl border border-purple-500/30 p-4">
+          <p className="text-sm text-slate-400">Factures reçues</p>
+          <p className="text-2xl font-bold text-purple-400">
+            {suppliers.reduce((sum, s) => sum + getSupplierStats(s.id).invoiceCount, 0)}
+          </p>
+        </div>
+      </div>
+
+      {/* Search */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+        <input
+          type="text"
+          placeholder="Rechercher par nom, ville ou ICE..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="w-full pl-10 pr-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-500/50"
+        />
+      </div>
+
+      {/* Suppliers Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filteredSuppliers.map((supplier) => {
+          const stats = getSupplierStats(supplier.id);
+          return (
+            <div
+              key={supplier.id}
+              className="bg-gradient-to-br from-slate-800/50 to-slate-900/50 rounded-2xl border border-slate-700/50 p-6 hover:border-cyan-500/30 transition-colors"
+            >
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-3 bg-cyan-500/20 rounded-xl">
+                    <Truck className="w-6 h-6 text-cyan-400" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-white">{supplier.name}</h3>
+                    <p className="text-sm text-slate-400">{supplier.city}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => {
+                      setEditingSupplier(supplier);
+                      setShowModal(true);
+                    }}
+                    className="p-2 hover:bg-slate-700/50 rounded-lg transition-colors"
+                  >
+                    <Edit2 className="w-4 h-4 text-slate-400" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(supplier.id)}
+                    className="p-2 hover:bg-red-500/20 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4 text-red-400" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 mb-4">
+                <div className="flex items-center gap-2 text-sm text-slate-400">
+                  <MapPin className="w-4 h-4" />
+                  <span className="truncate">{supplier.address}</span>
+                </div>
+                <div className="flex items-center gap-2 text-sm text-slate-400">
+                  <Phone className="w-4 h-4" />
+                  <span>{supplier.phone}</span>
+                </div>
+                <div className="flex items-center gap-2 text-sm text-slate-400">
+                  <Mail className="w-4 h-4" />
+                  <span className="truncate">{supplier.email}</span>
+                </div>
+                {supplier.bankName && (
+                  <div className="flex items-center gap-2 text-sm text-slate-400">
+                    <Landmark className="w-4 h-4" />
+                    <span>{supplier.bankName}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-4 border-t border-slate-700/50">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-slate-400">ICE:</span>
+                  <span className="text-white font-mono">{supplier.ice}</span>
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                <div className="text-center p-2 bg-slate-800/30 rounded-lg">
+                  <p className="text-lg font-bold text-white">{stats.invoiceCount}</p>
+                  <p className="text-xs text-slate-400">Factures</p>
+                </div>
+                <div className="text-center p-2 bg-red-500/10 rounded-lg">
+                  <p className="text-sm font-bold text-red-400">{formatCurrency(stats.totalExpenses)}</p>
+                  <p className="text-xs text-slate-400">Dépenses</p>
+                </div>
+                <div className="text-center p-2 bg-emerald-500/10 rounded-lg">
+                  <p className="text-sm font-bold text-emerald-400">{formatCurrency(stats.totalTVA)}</p>
+                  <p className="text-xs text-slate-400">TVA</p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {filteredSuppliers.length === 0 && (
+        <div className="text-center py-12">
+          <Truck className="w-12 h-12 text-slate-600 mx-auto mb-4" />
+          <p className="text-slate-400">Aucun fournisseur trouvé</p>
+        </div>
+      )}
+
+      {/* Supplier Modal */}
+      {showModal && (
+        <SupplierModal
+          supplier={editingSupplier}
+          onClose={() => {
+            setShowModal(false);
+            setEditingSupplier(null);
+          }}
+          onSave={(supplier) => {
+            if (editingSupplier) {
+              updateSupplier(editingSupplier.id, supplier);
+              toast.success('Fournisseur mis à jour');
+            } else {
+              addSupplier(supplier);
+              toast.success('Fournisseur ajouté');
+            }
+            setShowModal(false);
+            setEditingSupplier(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface SupplierModalProps {
+  supplier: Supplier | null;
+  onClose: () => void;
+  onSave: (supplier: Supplier) => void;
+}
+
+function SupplierModal({ supplier, onClose, onSave }: SupplierModalProps) {
+  const [formData, setFormData] = useState({
+    name: supplier?.name || '',
+    address: supplier?.address || '',
+    city: supplier?.city || '',
+    ice: supplier?.ice || '',
+    phone: supplier?.phone || '',
+    email: supplier?.email || '',
+    contactPerson: supplier?.contactPerson || '',
+    bankName: supplier?.bankName || '',
+    bankAccount: supplier?.bankAccount || '',
+  });
+
+  const handleSubmit = () => {
+    if (!formData.name || !formData.ice) {
+      toast.error('Veuillez remplir les champs obligatoires');
+      return;
+    }
+    const newSupplier: Supplier = {
+      id: supplier?.id || `supplier-${Date.now()}`,
+      ...formData,
+      createdAt: supplier?.createdAt || new Date().toISOString(),
+    };
+    onSave(newSupplier);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+      <div className="w-full max-w-lg my-8 bg-slate-900 rounded-2xl border border-slate-700/50">
+        <div className="flex items-center justify-between p-6 border-b border-slate-700/50">
+          <h2 className="text-xl font-bold text-white">
+            {supplier ? 'Modifier le fournisseur' : 'Nouveau fournisseur'}
+          </h2>
+          <button onClick={onClose} className="p-2 hover:bg-slate-800 rounded-lg">
+            <X className="w-5 h-5 text-slate-400" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">
+              Nom de l'entreprise <span className="text-red-400">*</span>
+            </label>
+            <input
+              type="text"
+              value={formData.name}
+              onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+              className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">
+              ICE <span className="text-red-400">*</span>
+            </label>
+            <input
+              type="text"
+              value={formData.ice}
+              onChange={(e) => setFormData(prev => ({ ...prev, ice: e.target.value }))}
+              placeholder="000000000000000"
+              className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white focus:outline-none focus:border-cyan-500/50 font-mono"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Adresse</label>
+            <input
+              type="text"
+              value={formData.address}
+              onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))}
+              className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">Ville</label>
+              <input
+                type="text"
+                value={formData.city}
+                onChange={(e) => setFormData(prev => ({ ...prev, city: e.target.value }))}
+                className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">Téléphone</label>
+              <input
+                type="tel"
+                value={formData.phone}
+                onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+                className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Email</label>
+            <input
+              type="email"
+              value={formData.email}
+              onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
+              className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Personne de contact</label>
+            <input
+              type="text"
+              value={formData.contactPerson}
+              onChange={(e) => setFormData(prev => ({ ...prev, contactPerson: e.target.value }))}
+              className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+            />
+          </div>
+
+          <div className="pt-4 border-t border-slate-700/50">
+            <h3 className="text-sm font-semibold text-slate-300 mb-4">Informations bancaires</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-400 mb-2">Banque</label>
+                <input
+                  type="text"
+                  value={formData.bankName}
+                  onChange={(e) => setFormData(prev => ({ ...prev, bankName: e.target.value }))}
+                  placeholder="Ex: Société Générale"
+                  className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-400 mb-2">N° de compte</label>
+                <input
+                  type="text"
+                  value={formData.bankAccount}
+                  onChange={(e) => setFormData(prev => ({ ...prev, bankAccount: e.target.value }))}
+                  className="w-full px-4 py-3 bg-slate-800/50 border border-slate-700/50 rounded-xl text-white focus:outline-none focus:border-cyan-500/50 font-mono"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex gap-3 p-6 border-t border-slate-700/50">
+          <button
+            onClick={onClose}
+            className="flex-1 px-4 py-3 border border-slate-700/50 text-slate-400 rounded-xl hover:bg-slate-800/50"
+          >
+            Annuler
+          </button>
+          <button
+            onClick={handleSubmit}
+            className="flex-1 px-4 py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-xl hover:opacity-90"
+          >
+            {supplier ? 'Mettre à jour' : 'Ajouter'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
